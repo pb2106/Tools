@@ -182,7 +182,8 @@ async function loadRepos() {
 async function scanActiveVercelTab() {
   const note = $('scan-note');
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const tabs = await chrome.tabs.query({ active: true, windowType: 'normal' });
+    const tab = tabs.find((t) => t.url?.startsWith('https://vercel.com/')) || tabs[0];
     if (!tab?.id || !tab.url?.startsWith('https://vercel.com/')) {
       note.textContent = 'Tip: open your Vercel project Settings tab to auto-detect Project ID & GitHub repo.';
       return;
@@ -337,6 +338,18 @@ async function init() {
 // Event bindings
 $('btn-popout').addEventListener('click', () => {
   sendMessage({ type: 'FOCUS_OR_OPEN_POPOUT' }).finally(() => window.close());
+});
+
+// Ensure external links opened from the floating popup open in a normal browser tab.
+document.addEventListener('click', (e) => {
+  const link = e.target.closest('a[href][target="_blank"]');
+  if (!link) return;
+  const url = link.href;
+  if (!url.startsWith('https://')) return;
+  e.preventDefault();
+  sendMessage({ type: 'OPEN_IN_NORMAL_TAB', url }).catch(() => {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  });
 });
 
 for (const id of ['setup-team-id', 'setup-gh-token', 'setup-pat-expiry']) {

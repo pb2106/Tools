@@ -68,6 +68,18 @@ async function getConfig() {
   return config;
 }
 
+async function openInNormalWindow(url) {
+  const normalWins = await chrome.windows.getAll({ windowTypes: ['normal'] });
+  const targetWin = normalWins.find((w) => w.focused) || normalWins[0];
+  if (targetWin?.id) {
+    const tab = await chrome.tabs.create({ windowId: targetWin.id, url, active: true });
+    await chrome.windows.update(targetWin.id, { focused: true });
+    return tab;
+  }
+  const win = await chrome.windows.create({ url, type: 'normal', focused: true });
+  return win.tabs?.[0] || null;
+}
+
 async function getActiveGitHubToken() {
   const config = await getConfig();
   if (config.encryptedGithubToken) {
@@ -256,8 +268,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             .replace(/[^a-z0-9-]/g, '-')}`;
 
           await chrome.storage.local.set({ pendingJob: job });
-          const tab = await chrome.tabs.create({ url: VERCEL_TOKENS_URL, active: true });
-          sendResponse({ ok: true, mode: 'token_tab', tabId: tab.id, job });
+          const tab = await openInNormalWindow(VERCEL_TOKENS_URL);
+          sendResponse({ ok: true, mode: 'token_tab', tabId: tab?.id || null, job });
+          return;
+        }
+
+        case 'OPEN_IN_NORMAL_TAB': {
+          const url = String(msg.url || '').trim();
+          if (!/^https:\/\//.test(url)) {
+            throw new Error('Only https URLs can be opened.');
+          }
+          const tab = await openInNormalWindow(url);
+          sendResponse({ ok: true, tabId: tab?.id || null });
           return;
         }
 
@@ -301,7 +323,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         case 'FOCUS_OR_OPEN_POPOUT': {
           const targetUrl = chrome.runtime.getURL('popup/popup.html?window=1');
           const wins = await chrome.windows.getAll({ populate: true });
-          const existing = wins.find((w) => w.tabs?.some((t) => t.url === targetUrl));
+          const existing = wins.find((w) =>
+            w.tabs?.some((t) => t.url === targetUrl || t.pendingUrl === targetUrl),
+          );
 
           if (existing?.id) {
             // Brief delay lets the closing extension popup finish releasing focus first.
