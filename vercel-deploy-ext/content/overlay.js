@@ -16,12 +16,12 @@
     shadow.innerHTML = `
       <style>
         .card {
-          width: 320px;
-          background: #0d1117;
-          color: #e6edf3;
-          border: 1px solid #30363d;
-          border-radius: 12px;
-          box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+          width: 324px;
+          background: linear-gradient(180deg, rgba(18, 20, 26, 0.97), rgba(8, 9, 12, 0.98));
+          color: #f8fafc;
+          border: 1px solid #2b2e3a;
+          border-radius: 14px;
+          box-shadow: 0 14px 36px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.06);
           padding: 14px 16px;
           font-size: 13px;
           line-height: 1.45;
@@ -36,22 +36,25 @@
           display: flex;
           align-items: center;
           gap: 8px;
-          font-weight: 600;
+          font-weight: 650;
           font-size: 13px;
+          letter-spacing: -0.01em;
         }
         .dot {
-          width: 8px;
-          height: 8px;
+          width: 9px;
+          height: 9px;
           border-radius: 50%;
-          background: #22d399;
+          background: #34d399;
+          box-shadow: 0 0 10px rgba(52, 211, 153, 0.65);
           flex-shrink: 0;
         }
         .dot.working {
-          background: #58a6ff;
+          background: #c7d2fe;
+          box-shadow: 0 0 10px rgba(199, 210, 254, 0.65);
           animation: pulse 1.2s ease-in-out infinite;
         }
-        .dot.warn { background: #d29922; }
-        .dot.err { background: #f85149; }
+        .dot.warn { background: #fbbf24; box-shadow: 0 0 10px rgba(251, 191, 36, 0.5); }
+        .dot.err { background: #f87171; box-shadow: 0 0 10px rgba(248, 113, 113, 0.5); }
         @keyframes pulse {
           0%, 100% { opacity: 1; }
           50% { opacity: 0.35; }
@@ -59,63 +62,66 @@
         .close {
           background: none;
           border: none;
-          color: #8b949e;
+          color: #848a9c;
           cursor: pointer;
           font-size: 16px;
           line-height: 1;
           padding: 2px 4px;
         }
-        .close:hover { color: #e6edf3; }
+        .close:hover { color: #f8fafc; }
         .msg {
-          color: #c9d1d9;
-          margin-bottom: 8px;
+          color: #e2e8f0;
+          margin-bottom: 6px;
         }
         .sub {
-          color: #8b949e;
+          color: #848a9c;
           font-size: 11px;
           margin-bottom: 8px;
         }
         .manual {
           display: none;
           flex-direction: column;
-          gap: 6px;
+          gap: 7px;
           margin-top: 8px;
-          padding-top: 8px;
-          border-top: 1px solid #21262d;
+          padding-top: 9px;
+          border-top: 1px solid #1e202a;
         }
         .manual.show { display: flex; }
         input {
           width: 100%;
           box-sizing: border-box;
-          background: #161b22;
-          border: 1px solid #30363d;
-          color: #e6edf3;
-          border-radius: 6px;
-          padding: 7px 9px;
+          background: #08090d;
+          border: 1px solid #262933;
+          color: #f8fafc;
+          border-radius: 9px;
+          padding: 8px 10px;
           font-size: 12px;
           font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
         }
-        input:focus { outline: none; border-color: #22d399; }
+        input:focus { outline: none; border-color: rgba(74, 222, 128, 0.7); box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.14); }
         .row {
           display: flex;
           gap: 6px;
         }
         button.btn {
           flex: 1;
-          background: #22d399;
-          color: #062118;
+          background: linear-gradient(135deg, #4ade80, #16a34a);
+          color: #03190c;
           border: none;
-          border-radius: 6px;
-          padding: 7px 10px;
-          font-weight: 600;
+          border-radius: 9px;
+          padding: 8px 10px;
+          font-weight: 700;
           font-size: 12px;
           cursor: pointer;
+          box-shadow: 0 3px 12px rgba(34, 197, 94, 0.28);
         }
         button.btn.secondary {
-          background: #21262d;
-          color: #c9d1d9;
+          background: #15171e;
+          color: #c7ccd9;
+          border: 1px solid #262933;
+          box-shadow: none;
         }
-        button.btn:hover { filter: brightness(1.08); }
+        button.btn:hover { filter: brightness(1.07); }
       </style>
       <div class="card">
         <div class="header">
