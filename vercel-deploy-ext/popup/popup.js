@@ -305,9 +305,22 @@ async function init() {
 }
 
 // Event bindings
-$('btn-popout').addEventListener('click', () => {
-  chrome.windows.create({
-    url: chrome.runtime.getURL('popup/popup.html?window=1'),
+$('btn-popout').addEventListener('click', async () => {
+  const targetUrl = chrome.runtime.getURL('popup/popup.html?window=1');
+  try {
+    const wins = await chrome.windows.getAll({ populate: true });
+    const existing = wins.find((w) => w.tabs?.some((t) => t.url === targetUrl));
+    if (existing?.id) {
+      await chrome.windows.update(existing.id, { focused: true });
+      window.close();
+      return;
+    }
+  } catch {
+    // Fall through to creating a new window.
+  }
+
+  await chrome.windows.create({
+    url: targetUrl,
     type: 'popup',
     width: 420,
     height: 660,
