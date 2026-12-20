@@ -236,6 +236,37 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           return;
         }
 
+        case 'FOCUS_OR_OPEN_POPOUT': {
+          const targetUrl = chrome.runtime.getURL('popup/popup.html?window=1');
+          const wins = await chrome.windows.getAll({ populate: true });
+          const existing = wins.find((w) => w.tabs?.some((t) => t.url === targetUrl));
+
+          if (existing?.id) {
+            // Brief delay lets the closing extension popup finish releasing focus first.
+            setTimeout(async () => {
+              try {
+                const update = { focused: true };
+                if (existing.state === 'minimized') update.state = 'normal';
+                await chrome.windows.update(existing.id, update);
+              } catch {
+                // Window may have been closed in the meantime.
+              }
+            }, 60);
+            sendResponse({ ok: true, reused: true });
+            return;
+          }
+
+          await chrome.windows.create({
+            url: targetUrl,
+            type: 'popup',
+            width: 420,
+            height: 660,
+            focused: true,
+          });
+          sendResponse({ ok: true, reused: false });
+          return;
+        }
+
         default:
           sendResponse({ ok: false, error: `Unknown message type: ${msg?.type}` });
       }

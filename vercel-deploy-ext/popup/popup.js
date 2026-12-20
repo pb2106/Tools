@@ -305,27 +305,8 @@ async function init() {
 }
 
 // Event bindings
-$('btn-popout').addEventListener('click', async () => {
-  const targetUrl = chrome.runtime.getURL('popup/popup.html?window=1');
-  try {
-    const wins = await chrome.windows.getAll({ populate: true });
-    const existing = wins.find((w) => w.tabs?.some((t) => t.url === targetUrl));
-    if (existing?.id) {
-      await chrome.windows.update(existing.id, { focused: true });
-      window.close();
-      return;
-    }
-  } catch {
-    // Fall through to creating a new window.
-  }
-
-  await chrome.windows.create({
-    url: targetUrl,
-    type: 'popup',
-    width: 420,
-    height: 660,
-  });
-  window.close();
+$('btn-popout').addEventListener('click', () => {
+  sendMessage({ type: 'FOCUS_OR_OPEN_POPOUT' }).finally(() => window.close());
 });
 
 for (const id of ['setup-team-id', 'setup-gh-token', 'setup-pat-expiry']) {
