@@ -66,9 +66,33 @@
         <input type="date" id="setup-pat-expiry" />
       </label>
 
+      <label class="field">
+        <span>Master Passphrase <span class="opt">(optional — encrypts PAT at rest)</span></span>
+        <input type="password" id="setup-passphrase" placeholder="Leave blank for no lock prompt" autocomplete="new-password" />
+      </label>
+
       <div class="actions">
         <button id="btn-save-setup" class="btn primary">Save &amp; Connect GitHub</button>
         <button id="btn-cancel-setup" class="btn secondary hidden">Back</button>
+      </div>
+      <div class="danger-row">
+        <button id="btn-clear-creds" class="link-btn danger-link" type="button">Clear saved credentials</button>
+      </div>
+    </section>
+
+    <!-- Unlock Vault View (shown when PAT is encrypted with a passphrase) -->
+    <section id="view-unlock" class="view hidden">
+      <h2>Unlock Vault</h2>
+      <p class="hint">Your GitHub PAT is encrypted at rest with AES-256-GCM. It stays unlocked in memory only until your browser closes.</p>
+      <label class="field">
+        <span>Master Passphrase</span>
+        <input type="password" id="unlock-passphrase" placeholder="Enter your master passphrase" autocomplete="current-password" />
+      </label>
+      <div class="actions">
+        <button id="btn-unlock-vault" class="btn primary">Unlock</button>
+      </div>
+      <div class="danger-row">
+        <button id="btn-unlock-reset" class="link-btn danger-link" type="button">Forgot passphrase? Clear credentials</button>
       </div>
     </section>
 

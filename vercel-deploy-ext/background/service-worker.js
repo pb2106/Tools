@@ -5,6 +5,7 @@ import {
   upsertWorkflowFile,
 } from '../lib/github-api.js';
 import { renderWorkflowYaml } from '../lib/workflow-tpl.js';
+import { encryptSecret, decryptSecret } from '../lib/vault.js';
 
 const VERCEL_TOKENS_URL = 'https://vercel.com/account/settings/tokens';
 
@@ -67,15 +68,30 @@ async function getConfig() {
   return config;
 }
 
+async function getActiveGitHubToken() {
+  const config = await getConfig();
+  if (config.encryptedGithubToken) {
+    const { unlockedGithubToken = '' } = await chrome.storage.session.get('unlockedGithubToken');
+    return unlockedGithubToken.trim();
+  }
+  return (config.githubToken || '').trim();
+}
+
 async function runGitHubProvisioning(job, vercelToken) {
   const config = await getConfig();
-  const githubToken = (config.githubToken || '').trim();
+  const githubToken = await getActiveGitHubToken();
   const orgId = (job.orgId || config.teamId || '').trim();
   const projectId = (job.projectId || '').trim();
   const repoFullName = (job.repoFullName || '').trim();
   const branch = (job.branch || 'main').trim() || 'main';
 
-  if (!githubToken) throw new Error('GitHub token is not configured. Complete setup first.');
+  if (!githubToken) {
+    throw new Error(
+      config.encryptedGithubToken
+        ? 'Vault is locked. Unlock it from the extension popup and retry.'
+        : 'GitHub token is not configured. Complete setup first.',
+    );
+  }
   if (!orgId) throw new Error('VERCEL_ORG_ID (Team ID) is missing.');
   if (!projectId) throw new Error('VERCEL_PROJECT_ID is missing.');
   if (!repoFullName || !repoFullName.includes('/')) {
@@ -146,7 +162,13 @@ async function runGitHubProvisioning(job, vercelToken) {
   return lastResult;
 }
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  // Reject any message not originating from this extension.
+  if (sender.id !== chrome.runtime.id) {
+    sendResponse({ ok: false, error: 'Unauthorized sender.' });
+    return false;
+  }
+
   (async () => {
     try {
       switch (msg?.type) {
@@ -155,21 +177,57 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           if (!token) throw new Error('Please enter a GitHub Personal Access Token.');
           const user = await validateGitHubToken(token);
           const config = await getConfig();
-          await chrome.storage.local.set({
-            config: {
-              ...config,
-              githubToken: token,
-              githubUser: user,
-            },
-          });
-          sendResponse({ ok: true, user });
+          const passphrase = (msg.passphrase || '').trim();
+
+          const nextConfig = {
+            ...config,
+            githubUser: user,
+          };
+
+          if (passphrase) {
+            nextConfig.encryptedGithubToken = await encryptSecret(token, passphrase);
+            delete nextConfig.githubToken;
+            await chrome.storage.session.set({ unlockedGithubToken: token });
+          } else {
+            nextConfig.githubToken = token;
+            delete nextConfig.encryptedGithubToken;
+            await chrome.storage.session.remove('unlockedGithubToken');
+          }
+
+          await chrome.storage.local.set({ config: nextConfig });
+          sendResponse({ ok: true, user, encrypted: Boolean(passphrase) });
+          return;
+        }
+
+        case 'UNLOCK_VAULT': {
+          const passphrase = (msg.passphrase || '').trim();
+          if (!passphrase) throw new Error('Enter your master passphrase.');
+          const config = await getConfig();
+          if (!config.encryptedGithubToken) throw new Error('No encrypted vault configured.');
+          const decrypted = await decryptSecret(config.encryptedGithubToken, passphrase);
+          await chrome.storage.session.set({ unlockedGithubToken: decrypted });
+          sendResponse({ ok: true });
+          return;
+        }
+
+        case 'LOCK_VAULT': {
+          await chrome.storage.session.remove('unlockedGithubToken');
+          sendResponse({ ok: true });
+          return;
+        }
+
+        case 'CLEAR_CREDENTIALS': {
+          await chrome.storage.local.remove(['config', 'draftSetup', 'pendingJob', 'lastResult', 'trackedTokens']);
+          await chrome.storage.session.remove('unlockedGithubToken');
+          await chrome.action.setBadgeText({ text: '' });
+          sendResponse({ ok: true });
           return;
         }
 
         case 'LIST_REPOS': {
-          const config = await getConfig();
-          if (!config.githubToken) throw new Error('Connect GitHub first.');
-          const repos = await listUserRepos(config.githubToken);
+          const githubToken = await getActiveGitHubToken();
+          if (!githubToken) throw new Error('Connect or unlock GitHub first.');
+          const repos = await listUserRepos(githubToken);
           sendResponse({ ok: true, repos });
           return;
         }
@@ -204,6 +262,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         }
 
         case 'VERCEL_TOKEN_CAPTURED': {
+          const senderUrl = sender.url || sender.tab?.url || '';
+          if (!/^https:\/\/vercel\.com\/account\//.test(senderUrl)) {
+            throw new Error('Blocked token capture from unexpected origin.');
+          }
           const { pendingJob } = await chrome.storage.local.get('pendingJob');
           if (!pendingJob) {
             throw new Error('No pending deployment setup job found.');

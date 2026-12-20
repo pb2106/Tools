@@ -34,10 +34,10 @@ function showBanner(text, type = 'info') {
 }
 
 function setView(name) {
-  for (const v of ['setup', 'project', 'owner', 'done']) {
+  for (const v of ['setup', 'unlock', 'project', 'owner', 'done']) {
     $(`view-${v}`).classList.toggle('hidden', v !== name);
   }
-  $('stepper').classList.toggle('hidden', name === 'setup');
+  $('stepper').classList.toggle('hidden', name === 'setup' || name === 'unlock');
   for (const pill of document.querySelectorAll('.step-pill')) {
     pill.classList.toggle('active', pill.dataset.step === name);
   }
@@ -158,8 +158,16 @@ function populateRepoDatalist(repos) {
   }
 }
 
+function isConfigured() {
+  return Boolean(state.config.teamId && (state.config.githubToken || state.config.encryptedGithubToken));
+}
+
+function isVaultUnlocked() {
+  return Boolean(state.config.githubToken || state.sessionUnlocked);
+}
+
 async function loadRepos() {
-  if (!state.config.githubToken) return;
+  if (!isVaultUnlocked()) return;
   try {
     const res = await sendMessage({ type: 'LIST_REPOS' });
     if (res?.ok && Array.isArray(res.repos)) {
@@ -272,9 +280,23 @@ function openSetupView(allowCancel) {
   $('setup-team-id').value = draft.teamId ?? state.config.teamId ?? '';
   $('setup-gh-token').value = draft.ghToken ?? state.config.githubToken ?? '';
   $('setup-pat-expiry').value = draft.patExpiryDate ?? state.config.patExpiryDate ?? '';
+  $('setup-passphrase').value = '';
   $('btn-cancel-setup').classList.toggle('hidden', !allowCancel);
   showBanner('');
   setView('setup');
+}
+
+async function clearAllCredentials() {
+  const res = await sendMessage({ type: 'CLEAR_CREDENTIALS' });
+  if (!res?.ok) throw new Error(res?.error || 'Could not clear credentials.');
+  state.config = {};
+  state.draftSetup = null;
+  state.trackedTokens = {};
+  state.sessionUnlocked = false;
+  state.repos = [];
+  updateHeaderStatus();
+  openSetupView(false);
+  showBanner('Saved credentials cleared.', 'info');
 }
 
 async function init() {
@@ -283,15 +305,23 @@ async function init() {
   }
 
   const stored = await chrome.storage.local.get(['config', 'lastOwner', 'pendingJob', 'lastResult', 'draftSetup', 'trackedTokens']);
+  const session = await chrome.storage.session.get('unlockedGithubToken');
   state.config = stored.config || {};
   state.lastOwner = stored.lastOwner || {};
   state.draftSetup = stored.draftSetup || null;
   state.trackedTokens = stored.trackedTokens || {};
+  state.sessionUnlocked = Boolean(session?.unlockedGithubToken);
 
   updateHeaderStatus();
 
-  if (!state.config.githubToken || !state.config.teamId) {
+  if (!isConfigured()) {
     openSetupView(false);
+    return;
+  }
+
+  if (state.config.encryptedGithubToken && !state.sessionUnlocked) {
+    $('unlock-passphrase').value = '';
+    setView('unlock');
     return;
   }
 
@@ -315,8 +345,7 @@ for (const id of ['setup-team-id', 'setup-gh-token', 'setup-pat-expiry']) {
 }
 
 $('btn-settings').addEventListener('click', () => {
-  const configured = Boolean(state.config.githubToken && state.config.teamId);
-  openSetupView(configured);
+  openSetupView(isConfigured() && isVaultUnlocked());
 });
 
 $('btn-cancel-setup').addEventListener('click', () => {
@@ -324,10 +353,60 @@ $('btn-cancel-setup').addEventListener('click', () => {
   setView('project');
 });
 
+$('btn-clear-creds').addEventListener('click', async () => {
+  if (!confirm('Clear saved Team ID, GitHub PAT, and token reminders from this extension?')) return;
+  try {
+    await clearAllCredentials();
+  } catch (err) {
+    showBanner(err.message, 'error');
+  }
+});
+
+$('btn-unlock-reset').addEventListener('click', async () => {
+  if (!confirm('Clear encrypted vault and all saved credentials?')) return;
+  try {
+    await clearAllCredentials();
+  } catch (err) {
+    showBanner(err.message, 'error');
+  }
+});
+
+$('btn-unlock-vault').addEventListener('click', async () => {
+  const passphrase = $('unlock-passphrase').value.trim();
+  if (!passphrase) {
+    showBanner('Enter your master passphrase.', 'error');
+    return;
+  }
+
+  const btn = $('btn-unlock-vault');
+  btn.disabled = true;
+  btn.textContent = 'Unlocking...';
+  showBanner('');
+
+  try {
+    const res = await sendMessage({ type: 'UNLOCK_VAULT', passphrase });
+    if (!res?.ok) throw new Error(res?.error || 'Could not unlock vault.');
+    state.sessionUnlocked = true;
+    $('unlock-passphrase').value = '';
+    setView('project');
+    await Promise.all([loadRepos(), scanActiveVercelTab()]);
+  } catch (err) {
+    showBanner(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Unlock';
+  }
+});
+
+$('unlock-passphrase').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') $('btn-unlock-vault').click();
+});
+
 $('btn-save-setup').addEventListener('click', async () => {
   const teamId = $('setup-team-id').value.trim();
   const ghToken = $('setup-gh-token').value.trim();
   const patExpiryDate = $('setup-pat-expiry').value.trim();
+  const passphrase = $('setup-passphrase').value.trim();
 
   if (!teamId) {
     showBanner('Enter your Vercel Team / Org ID (VERCEL_ORG_ID).', 'error');
@@ -344,23 +423,30 @@ $('btn-save-setup').addEventListener('click', async () => {
   showBanner('');
 
   try {
-    const res = await sendMessage({ type: 'VALIDATE_GITHUB_TOKEN', token: ghToken });
+    const res = await sendMessage({ type: 'VALIDATE_GITHUB_TOKEN', token: ghToken, passphrase });
     if (!res?.ok) throw new Error(res?.error || 'Could not validate GitHub token.');
 
+    const { config: savedConfig = {} } = await chrome.storage.local.get('config');
     state.config = {
-      ...state.config,
+      ...savedConfig,
       teamId,
-      githubToken: ghToken,
       githubUser: res.user,
       patExpiryDate,
     };
+    state.sessionUnlocked = Boolean(passphrase);
     state.draftSetup = null;
+    $('setup-passphrase').value = '';
     await chrome.storage.local.set({ config: state.config });
     await chrome.storage.local.remove('draftSetup');
     await sendMessage({ type: 'REFRESH_BADGE' });
 
     updateHeaderStatus();
-    showBanner(`Connected as @${res.user.login}.`, 'success');
+    showBanner(
+      res.encrypted
+        ? `Connected as @${res.user.login} (PAT encrypted with AES-256-GCM).`
+        : `Connected as @${res.user.login}.`,
+      'success',
+    );
     setView('project');
     await Promise.all([loadRepos(), scanActiveVercelTab()]);
   } catch (err) {

@@ -515,3 +515,19 @@ select:focus {
   padding: 1px 4px;
   border-radius: 4px;
 }
+
+.danger-row {
+  margin-top: 10px;
+  text-align: center;
+}
+
+.danger-link {
+  color: #f87171;
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.danger-link:hover {
+  color: #fca5a5;
+  opacity: 1;
+}

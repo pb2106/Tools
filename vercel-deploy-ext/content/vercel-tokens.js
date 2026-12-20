@@ -140,9 +140,13 @@
       hud.update({
         state: 'done',
         message: 'Done! Secrets & workflow uploaded to GitHub.',
-        sub: res.repoFullName ? `Repo: ${res.repoFullName}` : 'You can close this tab now.',
+        sub: res.repoFullName ? `Repo: ${res.repoFullName} · Clipboard cleared.` : 'Clipboard cleared. You can close this tab.',
         showManual: false,
       });
+
+      setTimeout(() => {
+        navigator.clipboard?.writeText('').catch(() => {});
+      }, 1500);
     });
   }
 
