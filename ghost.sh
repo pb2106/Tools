@@ -21,7 +21,7 @@
 
 # ─── COLORS ──────────────────────────────────────────────────────────
 RED='\033[0;31m';    GREEN='\033[0;32m';  YELLOW='\033[1;33m'
-CYAN='\033[0;36m';   MAGENTA='\033[0;35m'; BLUE='\033[0;34m'
+CYAN='\033[0;36m';   MAGENTA='\033[0;35m'
 WHITE='\033[1;37m';  BOLD='\033[1m';      DIM='\033[2m'; RESET='\033[0m'
 
 # ─── GLOBALS ─────────────────────────────────────────────────────────
@@ -113,7 +113,7 @@ check_deps() {
         else
             echo -e "  ${RED}[✗]${RESET} ${tool}  ${YELLOW}← missing${RESET}"
             local pkg="${PKG_MAP[$tool]:-$tool}"
-            [[ ! " ${to_install[*]} " =~ " ${pkg} " ]] && to_install+=("$pkg")
+            [[ " ${to_install[*]} " != *" ${pkg} "* ]] && to_install+=("$pkg")
         fi
     done
 
@@ -224,7 +224,11 @@ mac_menu() {
         4)
             local orig; orig=$(cat "$backup" 2>/dev/null || echo "")
             ip link set "$IFACE" down
-            [[ -n "$orig" ]] && macchanger -m "$orig" "$IFACE" >/dev/null 2>&1 || macchanger -p "$IFACE" >/dev/null 2>&1
+            if [[ -n "$orig" ]]; then
+                macchanger -m "$orig" "$IFACE" >/dev/null 2>&1 || macchanger -p "$IFACE" >/dev/null 2>&1
+            else
+                macchanger -p "$IFACE" >/dev/null 2>&1
+            fi
             ip link set "$IFACE" up
             dhclient "$IFACE" 2>/dev/null &
             echo -e "${GREEN}  [+] Original MAC restored${RESET}"
@@ -1844,7 +1848,8 @@ ROTSCRIPT
             [[ -z "$chosen" ]] && { echo "  Invalid."; return; }
 
             # Pick one OUI prefix from that vendor
-            local prefixes=( ${OUI_DB[$chosen]} )
+            local prefixes=()
+            read -r -a prefixes <<< "${OUI_DB[$chosen]}"
             local prefix="${prefixes[$RANDOM % ${#prefixes[@]}]}"
             local suffix; suffix=$(printf '%02x:%02x:%02x' $((RANDOM%256)) $((RANDOM%256)) $((RANDOM%256)))
             local spoofed="$prefix:$suffix"
@@ -1940,7 +1945,8 @@ TOR_PT_ORPORT=127.0.0.1:9001
 OBFSENV
             echo -e "${GREEN}  [+] obfs4proxy server config written${RESET}"
             echo -e "${CYAN}  Starting obfs4proxy in server mode on :54321 ...${RESET}"
-            env $(cat /etc/ghost_obfs4_server.env) obfs4proxy &
+            ( set -a; # shellcheck disable=SC1091
+              source /etc/ghost_obfs4_server.env; set +a; exec obfs4proxy ) &
             sleep 2
             echo -e "${GREEN}  [+] obfs4proxy server started (PID: $!)${RESET}"
             echo -e "${YELLOW}  [!] Client cert is in: $state_dir/obfs4_bridgeline.txt${RESET}"
@@ -1968,7 +1974,8 @@ TOR_PT_CLIENT_TRANSPORTS=obfs4
 OBFSENV
 
             echo -e "${CYAN}  [*] Starting obfs4proxy client...${RESET}"
-            env $(cat /etc/ghost_obfs4_client.env) obfs4proxy &
+            ( set -a; # shellcheck disable=SC1091
+              source /etc/ghost_obfs4_client.env; set +a; exec obfs4proxy ) &
             sleep 1
 
             # Update proxychains to use obfs4 SOCKS port
@@ -1984,7 +1991,7 @@ OBFSENV
                 echo -e "${YELLOW}  Trying pip install...${RESET}"
                 pip3 install shadowsocks 2>/dev/null || { echo -e "${RED}  [!] Install failed${RESET}"; return; }
             }
-            local ss_pass; ss_pass=$(cat /dev/urandom | tr -dc 'a-zA-Z0-9' | head -c 24)
+            local ss_pass; ss_pass=$(tr -dc 'a-zA-Z0-9' < /dev/urandom | head -c 24)
             local ss_port=$((10000 + RANDOM % 50000))
             cat > /etc/shadowsocks-libev/ghost_server.json << SSJSON
 {
