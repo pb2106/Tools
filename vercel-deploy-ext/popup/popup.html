@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vercel → GitHub Deploy Setup</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <img src="../icons/icon48.png" alt="Logo" class="logo" />
+        <div>
+          <h1>Vercel → GitHub</h1>
+          <p class="subtitle" id="gh-status">Not connected</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btn-popout" class="icon-btn" title="Open in floating window (stays open when you Alt+Tab)">↗</button>
+        <button id="btn-settings" class="icon-btn" title="Setup &amp; Settings">⚙</button>
+      </div>
+    </header>
+
+    <div id="expiry-bars" class="expiry-list hidden"></div>
+
+    <nav class="stepper" id="stepper">
+      <div class="step-pill" data-step="project">1. Project</div>
+      <div class="step-pill" data-step="owner">2. Owner</div>
+      <div class="step-pill" data-step="done">3. Deploy</div>
+    </nav>
+
+    <div id="banner" class="banner hidden"></div>
+
+    <!-- Setup View (First-time or Settings) -->
+    <section id="view-setup" class="view hidden">
+      <h2>Initial Setup</h2>
+      <p class="hint">Saved locally in Chrome. Never leaves your browser except to talk to GitHub's API.</p>
+
+      <label class="field">
+        <span>Vercel Team / Org ID (<code>VERCEL_ORG_ID</code>)</span>
+        <input type="text" id="setup-team-id" placeholder="team_xxxxxxxxxxxxxxxxxxxxxxxx" autocomplete="off" />
+      </label>
+
+      <label class="field">
+        <span>GitHub Fine-Grained PAT</span>
+        <input type="password" id="setup-gh-token" placeholder="github_pat_..." autocomplete="off" />
+      </label>
+
+      <div class="checklist-card">
+        <div class="checklist-head">
+          <span>Required GitHub PAT Settings</span>
+          <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Create token ↗</a>
+        </div>
+        <ul>
+          <li><b>Repository access:</b> All repos (or select target repo)</li>
+          <li><b>Secrets:</b> Read and write</li>
+          <li><b>Contents:</b> Read and write</li>
+          <li><b>Workflows:</b> Read and write</li>
+        </ul>
+        <p class="checklist-alt">Classic PAT alternative: enable <code>repo</code> + <code>workflow</code> scopes.</p>
+      </div>
+
+      <label class="field">
+        <span>GitHub PAT Expiry Date <span class="opt">(optional — reminder countdown)</span></span>
+        <input type="date" id="setup-pat-expiry" />
+      </label>
+
+      <div class="actions">
+        <button id="btn-save-setup" class="btn primary">Save &amp; Connect GitHub</button>
+        <button id="btn-cancel-setup" class="btn secondary hidden">Back</button>
+      </div>
+    </section>
+
+    <!-- Step 1: Choose Project -->
+    <section id="view-project" class="view hidden">
+      <div class="row-between">
+        <h2>Choose Project</h2>
+        <button id="btn-rescan" class="link-btn" type="button">↻ Scan Vercel tab</button>
+      </div>
+      <p class="hint" id="scan-note">Open your Vercel project Settings tab to auto-fill Project ID and linked GitHub repo.</p>
+
+      <label class="field">
+        <span>GitHub Repository (<code>owner/repo</code>)</span>
+        <input type="text" id="proj-repo" list="repo-list" placeholder="username/my-project" autocomplete="off" />
+        <datalist id="repo-list"></datalist>
+      </label>
+
+      <label class="field">
+        <span>Vercel Project ID (<code>VERCEL_PROJECT_ID</code>)</span>
+        <input type="text" id="proj-id" placeholder="prj_xxxxxxxxxxxxxxxxxxxxxxxx" autocomplete="off" />
+      </label>
+
+      <label class="field">
+        <span>Vercel Team Slug <span class="opt">(optional, helps scope selection)</span></span>
+        <input type="text" id="proj-team-slug" placeholder="my-team" autocomplete="off" />
+      </label>
+
+      <div class="actions">
+        <button id="btn-to-owner" class="btn primary">Next: Owner Details →</button>
+      </div>
+    </section>
+
+    <!-- Step 2: Project Owner Prompt -->
+    <section id="view-owner" class="view hidden">
+      <div class="row-between">
+        <h2>Project Owner Details</h2>
+        <button id="btn-back-project" class="link-btn" type="button">← Project</button>
+      </div>
+      <p class="hint" id="owner-summary"></p>
+
+      <label class="field">
+        <span>Owner GitHub Actor (<code>if: github.actor != '...'</code>)</span>
+        <input type="text" id="owner-actor" placeholder="github-username" autocomplete="off" />
+      </label>
+
+      <label class="field">
+        <span>Owner Git Name</span>
+        <input type="text" id="owner-name" placeholder="Owner Full Name" autocomplete="off" />
+      </label>
+
+      <label class="field">
+        <span>Owner Git Email</span>
+        <input type="email" id="owner-email" placeholder="owner@example.com" autocomplete="off" />
+      </label>
+
+      <label class="field">
+        <span>Production Branch</span>
+        <input type="text" id="owner-branch" placeholder="main" autocomplete="off" />
+      </label>
+
+      <label class="field">
+        <span>Vercel Token Expiration <span class="opt">(for auto-generated token)</span></span>
+        <select id="owner-vercel-expiration">
+          <option value="never">No Expiration</option>
+          <option value="1y">1 Year</option>
+          <option value="90d">90 Days</option>
+          <option value="30d">30 Days</option>
+        </select>
+      </label>
+
+      <details class="optional-box">
+        <summary>Already have a Vercel token? (skip browser automation)</summary>
+        <label class="field inner">
+          <span>Existing <code>VERCEL_TOKEN</code></span>
+          <input type="password" id="owner-existing-token" placeholder="Paste token to skip auto-generation" autocomplete="off" />
+        </label>
+        <label class="field inner">
+          <span>Vercel Token Expiry Date <span class="opt">(optional — reminder countdown)</span></span>
+          <input type="date" id="owner-existing-expiry" />
+        </label>
+      </details>
+
+      <div class="actions">
+        <button id="btn-run" class="btn primary">Generate Token &amp; Setup GitHub</button>
+      </div>
+    </section>
+
+    <!-- Step 3: Running / Result -->
+    <section id="view-done" class="view hidden">
+      <div id="result-box" class="result-card"></div>
+      <div class="actions" id="result-links"></div>
+      <div class="actions">
+        <button id="btn-new-project" class="btn secondary">Setup Another Project</button>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

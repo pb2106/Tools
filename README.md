@@ -12,6 +12,9 @@ A curated collection of system optimization, performance tuning, biofeedback, an
 4. [Boot Optimization Script](#-boot-optimization-script) - Faster boot times
 5. [Essential Tools Installer](#-essential-tools-installer) - Complete Kali toolset setup
 6. [LinkedIn Learning Solver](#-linkedin-learning-solver) - Auto-completes LinkedIn Learning courses at 16x speed
+7. [Security Audit & Hardening](#-security-audit--hardening) - Menu-driven Linux security audit, persistence & rootkit scanner, and hardening tool
+8. [Kali Cleaner (Vacuum)](#-kali-cleaner-vacuum) - Interactive disk usage analyzer and safe cleanup tool
+9. [Vercel → GitHub Deploy Extension](#-vercel--github-deploy-extension) - Chromium extension that automates Vercel tokens, GitHub Actions secrets, and deployment workflow setup
 
 ---
 
@@ -603,6 +606,45 @@ LinkedIn updates may override the enforcer — the script re-injects every ~30s 
 
 ---
 
+## 🛡️ Security Audit & Hardening
+
+**Menu-driven security audit and hardening script (`sec-audit.sh`) for Linux/Kali.** Logs every session to `/var/log/sysaudit_<timestamp>.log`.
+
+### Usage
+
+```bash
+chmod +x sec-audit.sh
+sudo bash sec-audit.sh
+```
+
+### What It Covers
+- System snapshot, cron jobs, users, packages, and Docker inspection
+- Security, network, persistence, and rootkit checks
+- Automated findings accumulator with interactive review and log viewer
+- Optional auto-removal flags at the top of the script (`REMOVE_ZEROTIER`, `REMOVE_WAZUH`, `REMOVE_FILEBEAT`, `REMOVE_ANYDESK`)
+- Interactive hardening and full-scan modes
+
+---
+
+## 🧹 Kali Cleaner (Vacuum)
+
+**Safe interactive disk cleanup and space analysis tool (`vaccum.sh`).**
+
+### Usage
+
+```bash
+chmod +x vaccum.sh
+sudo bash vaccum.sh
+```
+
+### Features
+- Disk usage scans (`/`, `$HOME`, `/var`, `/opt`), plus large file and folder finders
+- Safe cleanup for APT, systemd journal, user/developer caches, and Trash
+- Targeted cleanup menus for Docker, Steam, Minecraft, and browsers
+- Installed package & security tools reports and a full-scan option
+
+---
+
 ## 📋 FAQ
 
 ### Ghost Profile
@@ -699,6 +741,22 @@ which legacylauncher
 glxinfo | grep "OpenGL version"
 cat /tmp/minecraft_stopped_services.txt
 ```
+
+---
+
+## ▲ Vercel → GitHub Deploy Extension
+
+Chromium Manifest V3 extension (`vercel-deploy-ext/`) that automates connecting Vercel projects to GitHub Actions production deployments — 100% free, zero backend, no external CDNs.
+
+### Features
+- **Initial Setup (one-time):** Stores your `VERCEL_ORG_ID` (Team ID), GitHub Fine-Grained PAT, and optional PAT expiry date, with an inline checklist of required GitHub permissions (`Secrets`, `Contents`, `Workflows` = Read & write; or Classic PAT `repo` + `workflow`).
+- **Pop-out Window (`↗`) & Auto-Saved Drafts:** Open in a persistent floating window that stays open when you Alt+Tab or use your clipboard manager; setup fields auto-save as drafts even if the regular popup closes.
+- **Choose Project:** Auto-detects `VERCEL_PROJECT_ID` (`prj_...`), team slug, and linked GitHub `owner/repo` from your Vercel tab, or pick from your GitHub repos / enter manually.
+- **Owner Details Prompt:** Prompts for `github.actor`, commit author name/email, production branch, and Vercel token expiration right before provisioning (or lets you paste an existing `VERCEL_TOKEN`).
+- **Automated Token & GitHub Setup:** Auto-creates a Vercel token on `vercel.com/account/settings/tokens` with a floating status HUD and manual paste fallback, encrypts `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` locally via pure-JS libsodium sealed-box (`tweetnacl` + `blake2b`), and creates/updates `.github/workflows/vercel-deploy.yml`.
+- **Dual Expiry Countdown Reminders:** Optional countdown reminders and extension badge alerts (`<N>d` amber at `≤ 7d`, `EXP` red when expired) for both your GitHub PAT and tracked Vercel tokens.
+
+See [vercel-deploy-ext/README.md](vercel-deploy-ext/README.md) for install steps and PAT setup details.
 
 ---
 

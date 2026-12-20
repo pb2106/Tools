@@ -1,0 +1,60 @@
+{
+  "manifest_version": 3,
+  "name": "Vercel → GitHub Deploy Setup",
+  "version": "1.0.0",
+  "description": "Auto-generates Vercel tokens, captures Project IDs, sets GitHub Actions secrets, and commits your Vercel production deployment workflow.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "Vercel → GitHub Deploy Setup",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "background": {
+    "service_worker": "background/service-worker.js",
+    "type": "module"
+  },
+  "permissions": [
+    "storage",
+    "tabs",
+    "activeTab",
+    "scripting",
+    "clipboardWrite"
+  ],
+  "host_permissions": [
+    "https://vercel.com/*",
+    "https://api.github.com/*",
+    "https://github.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://vercel.com/account/tokens*",
+        "https://vercel.com/account/settings/tokens*"
+      ],
+      "js": [
+        "content/overlay.js",
+        "content/vercel-tokens.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://vercel.com/*"
+      ],
+      "exclude_matches": [
+        "https://vercel.com/account/*"
+      ],
+      "js": [
+        "content/vercel-project.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
