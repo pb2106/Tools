@@ -1,15 +1,15 @@
 #!/bin/bash
 # ================================================================
-#  sysaudit.sh — Menu-driven Security Audit & Hardening Tool
-#  Usage : sudo bash sysaudit.sh
+#  sec-audit.sh — Menu-driven Security Audit & Hardening Tool
+#  Usage : sudo bash sec-audit.sh
 #  Log   : /var/log/sysaudit_<timestamp>.log
 # ================================================================
 
-# ── USER FLAGS: set true to auto-remove on every run ─────────
-REMOVE_ZEROTIER=true
-REMOVE_WAZUH=true
-REMOVE_FILEBEAT=true
-REMOVE_ANYDESK=true
+# ── USER FLAGS: set true to auto-remove on run_autoremove ────
+REMOVE_ZEROTIER=false
+REMOVE_WAZUH=false
+REMOVE_FILEBEAT=false
+REMOVE_ANYDESK=false
 # ─────────────────────────────────────────────────────────────
 
 # ── Colors ───────────────────────────────────────────────────
@@ -174,7 +174,8 @@ run_security() {
 
     # SUID audit
     echo -e "\n${BOLD}── SUID binary audit ──${NC}"
-    find / -xdev -perm /4000 -type f 2>/dev/null | sort > /tmp/_suid.txt
+    local suid_tmp; suid_tmp=$(mktemp /tmp/sec_audit_suid.XXXXXX)
+    find / -xdev -perm /4000 -type f 2>/dev/null | sort > "$suid_tmp"
     KNOWN_SUID=(
         /usr/bin/sudo /usr/bin/su /usr/bin/passwd /usr/bin/chsh /usr/bin/chfn
         /usr/bin/gpasswd /usr/bin/newgrp /usr/bin/mount /usr/bin/umount
@@ -189,8 +190,8 @@ run_security() {
         for k in "${KNOWN_SUID[@]}"; do [[ "$bin" == "$k" ]] && known=true && break; done
         [[ "$known" == false ]] && { warn "Unusual SUID: $bin"
             add_finding "Unusual SUID binary: $bin"; }
-    done < /tmp/_suid.txt
-    rm -f /tmp/_suid.txt
+    done < "$suid_tmp"
+    rm -f "$suid_tmp"
     ok "SUID scan done"
 
     # UID 0
@@ -537,18 +538,25 @@ for c in containers:
         echo ""
         read -rp "  Stop ALL running containers? [y/N]: " stop_all
         if [[ "${stop_all,,}" == "y" ]]; then
-            docker stop $(docker ps -q) 2>/dev/null
-            ok "All containers stopped"
+            local cids=()
+            mapfile -t cids < <(docker ps -q 2>/dev/null)
+            if [[ ${#cids[@]} -gt 0 ]]; then
+                docker stop "${cids[@]}" 2>/dev/null
+                ok "All containers stopped"
+            else
+                info "No running containers to stop"
+            fi
         else
-            docker ps --format "{{.ID}} {{.Names}} {{.Image}}" 2>/dev/null \
-            | while read -r cid cname cimage; do
+            while read -r cid cname cimage; do
                 echo ""
                 echo -e "  Container: ${BOLD}$cname${NC} | Image: $cimage | ID: $cid"
-                read -rp "  Stop this container? [y/N]: " stop_one
-                [[ "${stop_one,,}" == "y" ]] && \
-                    docker stop "$cid" 2>/dev/null && ok "Stopped $cname" \
-                    || info "Kept: $cname"
-            done
+                read -rp "  Stop this container? [y/N]: " stop_one < /dev/tty
+                if [[ "${stop_one,,}" == "y" ]]; then
+                    docker stop "$cid" 2>/dev/null && ok "Stopped $cname" || warn "Failed to stop $cname"
+                else
+                    info "Kept: $cname"
+                fi
+            done < <(docker ps --format "{{.ID}} {{.Names}} {{.Image}}" 2>/dev/null)
         fi
     fi
     ok "Docker audit complete"
@@ -591,8 +599,10 @@ run_rootkit() {
     rkhunter --update &>/dev/null \
         && ok "rkhunter DB updated" \
         || warn "rkhunter update failed"
-    rkhunter --check --sk 2>&1
-    RKH=$(rkhunter --check --sk 2>&1 | grep -iE 'warning|found')
+    local rkh_out
+    rkh_out=$(rkhunter --check --sk 2>&1)
+    echo "$rkh_out"
+    RKH=$(echo "$rkh_out" | grep -iE 'warning|found')
     if [[ -n "$RKH" ]]; then
         warn "rkhunter warnings:"; echo "$RKH"
         add_finding "rkhunter: $RKH"
@@ -639,18 +649,27 @@ run_autoremove() {
             "/var/lib/zerotier-one"
 
     [[ "$REMOVE_WAZUH" == true ]] && {
-        warn "Stopping Wazuh stack..."
+        local wazuh_found=false
         for svc in wazuh-manager wazuh-indexer wazuh-dashboard; do
-            systemctl stop "$svc" 2>/dev/null
-            systemctl disable "$svc" 2>/dev/null
+            systemctl is-active --quiet "$svc" 2>/dev/null && wazuh_found=true
+            dpkg -l "$svc" &>/dev/null && wazuh_found=true
         done
-        for pkg in wazuh-manager wazuh-indexer wazuh-dashboard; do
-            apt-get purge -y "$pkg" &>/dev/null
-        done
-        rm -rf /var/ossec /usr/share/wazuh-indexer /usr/share/wazuh-dashboard \
-               /etc/wazuh-indexer /var/lib/wazuh-indexer /var/log/wazuh-indexer \
-               /etc/wazuh-dashboard
-        ok "Wazuh stack removed"
+        if [[ "$wazuh_found" == true ]]; then
+            warn "Stopping Wazuh stack..."
+            for svc in wazuh-manager wazuh-indexer wazuh-dashboard; do
+                systemctl stop "$svc" 2>/dev/null
+                systemctl disable "$svc" 2>/dev/null
+            done
+            for pkg in wazuh-manager wazuh-indexer wazuh-dashboard; do
+                apt-get purge -y "$pkg" &>/dev/null
+            done
+            rm -rf /var/ossec /usr/share/wazuh-indexer /usr/share/wazuh-dashboard \
+                   /etc/wazuh-indexer /var/lib/wazuh-indexer /var/log/wazuh-indexer \
+                   /etc/wazuh-dashboard
+            ok "Wazuh stack removed"
+        else
+            info "Wazuh stack not found — skipping"
+        fi
     }
 
     [[ "$REMOVE_FILEBEAT" == true ]] && \
@@ -697,16 +716,23 @@ run_hardening() {
 
     SSHD="/etc/ssh/sshd_config"
     sshd_set() { local k="$1" v="$2"
-        grep -qiE "^#?${k}" "$SSHD" \
-            && sed -i "s|^#\?${k}.*|${k} ${v}|I" "$SSHD" \
-            || echo "${k} ${v}" >> "$SSHD"; }
+        if grep -qiE "^#?[[:space:]]*${k}[[:space:]]+" "$SSHD"; then
+            sed -i "s|^#\?[[:space:]]*${k}[[:space:]]\+.*|${k} ${v}|I" "$SSHD"
+        else
+            echo "${k} ${v}" >> "$SSHD"
+        fi; }
     restart_ssh() {
-        systemctl restart sshd 2>/dev/null || systemctl restart ssh 2>/dev/null; }
+        if sshd -t 2>/dev/null; then
+            systemctl restart sshd 2>/dev/null || systemctl restart ssh 2>/dev/null
+        else
+            warn "sshd config validation failed — NOT restarting SSH"
+            return 1
+        fi; }
 
     SYSCTL_FILE="/etc/sysctl.d/99-sysaudit-hardening.conf"
     apply_sysctl() { local k="$1" v="$2"
         [[ ! -f "$SYSCTL_FILE" ]] && \
-            echo "# Applied by sysaudit.sh $(date)" > "$SYSCTL_FILE"
+            echo "# Applied by sec-audit.sh $(date)" > "$SYSCTL_FILE"
         grep -q "^${k}" "$SYSCTL_FILE" 2>/dev/null \
             && sed -i "s|^${k}.*|${k} = ${v}|" "$SYSCTL_FILE" \
             || echo "${k} = ${v}" >> "$SYSCTL_FILE"
@@ -915,8 +941,11 @@ EOF
         echo -e "  What this does: ${CYAN}Prevents executing binaries dropped into /tmp${NC}"
         read -rp "  Add noexec to /tmp? [y/N]: " ans
         if [[ "${ans,,}" == "y" ]]; then
-            if grep -q ' /tmp ' /etc/fstab; then
-                sed -i 's|\( /tmp .*defaults\)|\1,noexec,nosuid,nodev|' /etc/fstab
+            if grep -qE '[[:space:]]/tmp[[:space:]]' /etc/fstab; then
+                for opt in noexec nosuid nodev; do
+                    grep -E '[[:space:]]/tmp[[:space:]]' /etc/fstab | grep -qw "$opt" || \
+                        sed -i "/[[:space:]]\/tmp[[:space:]]/ s|\([[:space:]]/tmp[[:space:]]\+[^[:space:]]\+[[:space:]]\+[^[:space:]]\+\)|\1,${opt}|" /etc/fstab
+                done
             else
                 echo "tmpfs /tmp tmpfs defaults,noexec,nosuid,nodev 0 0" >> /etc/fstab
             fi
